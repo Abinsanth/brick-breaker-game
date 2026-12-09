@@ -44,7 +44,13 @@ jobs:
             cat /etc/os-release
           fi
           uname -m
-          make -j1
+          version=v0.0.0
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            printf '%s\n' "$GITHUB_REF_NAME" | LC_ALL=C grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'
+            version=$GITHUB_REF_NAME
+          fi
+          make -j1 VERSION="$version"
+          test "$(build/brick-breaker --version)" = "brick-breaker $version"
           file build/brick-breaker
           if [ "$RUNNER_OS" = macOS ]; then
             otool -L build/brick-breaker
@@ -66,7 +72,15 @@ jobs:
               sha256sum "$asset" > "$asset.sha256"
             fi
           )
-          python3 .github/scripts/check_release.py "build/release/$asset"
+          current=$(build/brick-breaker --version)
+          next_version=$(printf '%s\n' "${current#brick-breaker v}" | awk -F. '{ printf "v%s.%s.%d", $1, $2, $3 + 1 }')
+          if [ "$RUNNER_OS" = macOS ]; then
+            export MACOSX_DEPLOYMENT_TARGET=15.0
+          fi
+          make -j1 VERSION="$next_version"
+          mkdir -p build/update-fixture
+          cp build/brick-breaker "build/update-fixture/$asset"
+          python3 .github/scripts/check_release.py "build/release/$asset" "build/update-fixture/$asset"
       - uses: actions/upload-artifact@v7
         if: github.ref_type == 'tag'
         with:
