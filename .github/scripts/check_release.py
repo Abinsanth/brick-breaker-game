@@ -51,6 +51,57 @@ def smoke(binary, term):
         os.close(fd)
 
 
+def check_path_setup(root, installer_env):
+    for shell in ("bash", "zsh", "fish"):
+        executable = shutil.which(shell)
+        if executable is None:
+            continue
+
+        home = root / (shell + " home")
+        home.mkdir()
+        shell_env = {
+            **installer_env,
+            "HOME": str(home),
+            "SHELL": executable,
+            "ZDOTDIR": str(home / "zsh"),
+            "XDG_CONFIG_HOME": str(home / "config"),
+            "BRICK_BREAKER_INSTALL_DIR": "",
+            "BRICK_BREAKER_NO_MODIFY_PATH": "1",
+        }
+
+        if shell == "bash":
+            profiles = (home / ".bashrc", home / ".profile")
+        elif shell == "zsh":
+            profiles = (home / "zsh/.zshrc",)
+        else:
+            profiles = (home / "config/fish/conf.d/brick-breaker-path.fish",)
+
+        # Preserve existing configuration, including a Bash login shell that uses .profile.
+        original = b"# existing user configuration\n"
+        for profile in profiles:
+            profile.parent.mkdir(parents=True, exist_ok=True)
+            profile.write_bytes(original)
+
+        subprocess.run(["sh", "install.sh"], env=shell_env, check=True)
+        assert all(profile.read_bytes() == original for profile in profiles)
+
+        shell_env["BRICK_BREAKER_NO_MODIFY_PATH"] = "0"
+        subprocess.run(["sh", "install.sh"], env=shell_env, check=True)
+        written = [profile.read_bytes() for profile in profiles]
+        assert all(data.startswith(original) for data in written)
+        assert all(data.count(b"# Brick Breaker installer PATH") == 1 for data in written)
+
+        for flags in (("-ic", "-lic") if shell == "bash" else ("-ic",)):
+            resolved = subprocess.check_output(
+                [executable, flags, "command -v brick-breaker"],
+                env=shell_env, stdin=subprocess.DEVNULL, stderr=subprocess.PIPE,
+            )
+            assert Path(os.fsdecode(resolved.strip())) == home / ".local/bin/brick-breaker"
+
+        subprocess.run(["sh", "install.sh"], env=shell_env, check=True)
+        assert [profile.read_bytes() for profile in profiles] == written
+
+
 def check_install(asset):
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
@@ -93,6 +144,7 @@ esac
             "FIXTURE": str(fixture),
             "BRICK_BREAKER_INSTALL_DIR": str(destination),
             "BRICK_BREAKER_VERSION": "",
+            "BRICK_BREAKER_NO_MODIFY_PATH": "0",
         }
 
         subprocess.run(["sh", "install.sh"], env=env, check=True)
@@ -105,6 +157,8 @@ esac
         subprocess.run(["sh", "install.sh"], env=env, check=True)
         assert binary.read_bytes() == original
 
+        check_path_setup(root, env)
+
         (fixture / asset.name).write_bytes(b"corrupt download")
         failure = subprocess.run(["sh", "install.sh"], env=env, capture_output=True)
         assert failure.returncode != 0 and b"SHA-256 mismatch" in failure.stderr
@@ -114,4 +168,4 @@ esac
 
 if __name__ == "__main__":
     check_install(Path(sys.argv[1]))
-    print("Passed installation, color and monochrome launch, reinstall, and corrupt download recovery.")
+    print("Passed installation, PATH setup, color and monochrome launch, reinstall, and corrupt download recovery.")

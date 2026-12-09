@@ -4,17 +4,22 @@ A terminal arcade game for macOS and Linux, built with C++17 and ncurses.
 
 ## Install from a release
 
-Once the first stable [GitHub Release](https://github.com/Abinsanth/brick-breaker-game/releases) is published:
+Install the latest stable [GitHub Release](https://github.com/Abinsanth/brick-breaker-game/releases):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Abinsanth/brick-breaker-game/main/install.sh | sh
-~/.local/bin/brick-breaker
 ```
 
-The installer checks the binary's SHA-256 and puts it in `~/.local/bin`.
-It leaves your shell configuration alone. To select a version or install
-directory, pass `BRICK_BREAKER_VERSION=v1.2.3` or
-`BRICK_BREAKER_INSTALL_DIR=/path/to/bin` to the `sh` command.
+Open a new terminal and run `brick-breaker`. The installer checks the
+binary's SHA-256, installs it to `~/.local/bin`, and configures PATH for
+zsh, Bash, or fish when needed. You can also run `~/.local/bin/brick-breaker`
+directly in the current terminal.
+
+Pass options as environment variables to `sh`, for example
+`BRICK_BREAKER_VERSION=v0.1.0` to pin the version,
+`BRICK_BREAKER_INSTALL_DIR=/path/to/bin` to use a custom directory, or
+`BRICK_BREAKER_NO_MODIFY_PATH=1` to leave shell startup files alone. With
+a custom directory or another shell, the installer prints the launch path.
 
 Release builds target macOS 15 on Apple Silicon and Intel, and Ubuntu 22.04
 on x86-64 and ARM64. Linux binaries need compatible glibc, libstdc++, and
