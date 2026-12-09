@@ -1,16 +1,26 @@
 #include "game.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 
 namespace {
 
-constexpr double ballSpeed = 20.0;
+struct Level {
+    std::uint32_t bricks;
+    double ballSpeed;
+};
+
+constexpr std::array<Level, Game::levelCount> levels{{
+    {0b11111111'11111111'11111111u, 20.0},
+    {0b01111110'00111100'00011000u, 25.0},
+    {0b11111111'10111101'11011011u, 30.0},
+}};
 constexpr double serveAngle = 0.5;
 constexpr double maxBounceAngle = 1.0;
 constexpr double stepSeconds = 1.0 / Game::tickRate;
-constexpr int substeps = 2; // At this speed the ball moves at most a sixth of a cell per substep.
+constexpr int substeps = 2; // The fastest level moves at most a quarter cell per substep.
 constexpr double substepSeconds = stepSeconds / substeps;
 constexpr double leftWall = 1.0;
 constexpr double rightWall = Game::boardWidth - 2.0;
@@ -102,12 +112,26 @@ bool GameView::operator!=(const GameView& other) const
 {
     return paddleLeft != other.paddleLeft || ballColumn != other.ballColumn ||
            ballRow != other.ballRow || phase != other.phase ||
-           remainingBricks != other.remainingBricks || score != other.score || lives != other.lives;
+           remainingBricks != other.remainingBricks || score != other.score ||
+           lives != other.lives || level != other.level;
+}
+
+Game::Game() : remainingBricks_(levels.front().bricks)
+{
 }
 
 double Game::paddleCenter() const
 {
     return paddleLeft_ + (paddleWidth - 1) / 2.0;
+}
+
+void Game::resetServe()
+{
+    ballColumn_ = paddleCenter();
+    ballRow_ = paddleRow - 1.0;
+    horizontalSpeed_ = 0.0;
+    verticalSpeed_ = 0.0;
+    phase_ = GamePhase::AwaitingServe;
 }
 
 void Game::movePaddle(int columns)
@@ -124,6 +148,7 @@ void Game::movePaddle(int columns)
 void Game::serve()
 {
     if (phase_ == GamePhase::AwaitingServe) {
+        const double ballSpeed = levels[levelIndex_].ballSpeed;
         horizontalSpeed_ = ballSpeed * std::sin(serveAngle);
         verticalSpeed_ = -ballSpeed * std::cos(serveAngle);
         phase_ = GamePhase::InFlight;
@@ -140,7 +165,14 @@ void Game::tick()
             remainingBricks_ &= ~brickBit(hit.index);
             score_ += pointsPerBrick;
             if (remainingBricks_ == 0) {
-                phase_ = GamePhase::Won;
+                if (levelIndex_ + 1 == levelCount) {
+                    phase_ = GamePhase::Won;
+                } else {
+                    remainingBricks_ = levels[++levelIndex_].bricks;
+                    paddleLeft_ = centeredPaddleLeft;
+                    resetServe();
+                }
+                return;
             }
 
             // Use the rest of the substep to move away from the struck faces.
@@ -164,6 +196,7 @@ void Game::tick()
             const double offset = (contact - paddleCenter()) / (paddleWidth / 2.0);
             if (std::abs(offset) <= 1.0) {
                 const double angle = offset * maxBounceAngle;
+                const double ballSpeed = levels[levelIndex_].ballSpeed;
                 horizontalSpeed_ = ballSpeed * std::sin(angle);
                 verticalSpeed_ = -ballSpeed * std::cos(angle);
                 const double remaining = substepSeconds - untilContact;
@@ -189,10 +222,12 @@ void Game::tick()
             ballRow_ = 2 * topWall - ballRow_;
             verticalSpeed_ = -verticalSpeed_;
         } else if (ballRow_ >= bottom) {
-            ballColumn_ = paddleCenter();
-            ballRow_ = paddleRow - 1.0;
             --lives_;
-            phase_ = lives_ > 0 ? GamePhase::AwaitingServe : GamePhase::Lost;
+            if (lives_ == 0) {
+                phase_ = GamePhase::Lost;
+            } else {
+                resetServe();
+            }
         }
     }
 }
@@ -211,5 +246,5 @@ GameView Game::view() const
 {
     return {paddleLeft_, static_cast<int>(std::lround(ballColumn_)),
             std::min(boardHeight - 2, static_cast<int>(std::lround(ballRow_))),
-            phase_, remainingBricks_, score_, lives_};
+            phase_, remainingBricks_, score_, lives_, levelIndex_ + 1};
 }

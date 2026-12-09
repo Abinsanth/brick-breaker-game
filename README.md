@@ -17,8 +17,10 @@ Use the arrow keys or J/K to choose a menu item, and Enter to select it.
 New Game opens a playfield that needs a terminal at least 64 columns wide
 and 24 rows tall. Use Left/Right or A/D to move the paddle and Space to
 serve. Each brick is worth 10 points. You start with three lives and lose
-one per miss. Clear all the bricks to win. On the win or game-over screen,
-press R to restart with a fresh board.
+one per miss. Clear all three levels to win. The ball moves faster in each
+level, and your score and remaining lives carry over.
 
-Press Enter to return to the menu, or Q or Ctrl-C to exit. Play pauses while
-the terminal is too small and resumes after you resize it.
+Press P or Escape to pause or resume. Press R from the pause, win, or
+game-over screen to start a fresh run. Enter returns to the menu, and Q or
+Ctrl-C exits. An undersized terminal suspends play until it fits again.
+If you paused manually, the game stays paused after resizing.

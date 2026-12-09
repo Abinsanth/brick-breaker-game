@@ -12,6 +12,7 @@ enum class Key {
     Right,
     Serve,
     Restart,
+    Pause,
     Quit,
     Resize,
 };
@@ -28,7 +29,7 @@ public:
     bool gameFits() const;
     Key readKey(int timeoutMs) const;
     void drawMenu(bool quitSelected) const;
-    void drawGame(const GameView& game) const;
+    void drawGame(const GameView& game, bool paused) const;
 
 private:
     screen* screen_ = nullptr;

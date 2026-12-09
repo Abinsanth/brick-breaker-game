@@ -23,12 +23,14 @@ PlayResult play(const Terminal& terminal)
     constexpr auto tickInterval = std::chrono::nanoseconds{1'000'000'000 / Game::tickRate};
 
     Game game;
+    bool paused = false;
     auto nextTick = Clock::now() + tickInterval;
-    terminal.drawGame(game.view());
+    terminal.drawGame(game.view(), paused);
 
     while (!interrupted) {
         const GameView previous = game.view();
-        const bool wasActive = game.inFlight() && terminal.gameFits();
+        const bool wasPaused = paused;
+        const bool wasActive = game.inFlight() && !paused && terminal.gameFits();
         bool resized = false;
 
         for (int read = 0; read < 16; ++read) {
@@ -44,10 +46,16 @@ PlayResult play(const Terminal& terminal)
                 resized = key == Key::Resize;
                 break;
             }
-            if (key == Key::Restart && game.finished()) {
-                game = Game{};
+            if (key == Key::Pause && !game.finished()) {
+                paused = !paused;
+                break;
             }
-            if (!terminal.gameFits()) {
+            if (key == Key::Restart && (paused || game.finished())) {
+                game = Game{};
+                paused = false;
+                break;
+            }
+            if (paused || !terminal.gameFits()) {
                 continue;
             }
             switch (key) {
@@ -65,7 +73,8 @@ PlayResult play(const Terminal& terminal)
             }
         }
 
-        if (game.inFlight() && terminal.gameFits()) {
+        const bool active = game.inFlight() && !paused && terminal.gameFits();
+        if (active) {
             const auto now = Clock::now();
             if (!wasActive || resized) {
                 nextTick = now + tickInterval;
@@ -79,10 +88,10 @@ PlayResult play(const Terminal& terminal)
             }
         }
 
-        if (resized || game.view() != previous) {
-            terminal.drawGame(game.view());
+        if (resized || paused != wasPaused || game.view() != previous) {
+            terminal.drawGame(game.view(), paused);
         }
-        if (game.inFlight() && terminal.gameFits()) {
+        if (active && game.inFlight()) {
             std::this_thread::sleep_until(nextTick);
         }
     }

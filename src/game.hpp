@@ -12,6 +12,7 @@ struct GameView {
     std::uint32_t remainingBricks;
     int score;
     int lives;
+    int level;
 
     bool hasBrick(int index) const;
     bool operator!=(const GameView& other) const;
@@ -24,12 +25,15 @@ public:
     static constexpr int paddleWidth = 9;
     static constexpr int paddleRow = boardHeight - 2;
     static constexpr int tickRate = 60;
+    static constexpr int levelCount = 3;
     static constexpr int brickColumns = 8;
     static constexpr int brickCount = 3 * brickColumns;
     static constexpr int brickWidth = 5;
 
     static constexpr int brickColumn(int index) { return 3 + (index % brickColumns) * 7; }
     static constexpr int brickRow(int index) { return 3 + (index / brickColumns) * 2; }
+
+    Game();
 
     void movePaddle(int columns);
     void serve();
@@ -40,15 +44,19 @@ public:
     GameView view() const;
 
 private:
-    double paddleCenter() const;
+    static constexpr int centeredPaddleLeft = (boardWidth - paddleWidth) / 2;
 
-    int paddleLeft_ = (boardWidth - paddleWidth) / 2;
+    double paddleCenter() const;
+    void resetServe();
+
+    int paddleLeft_ = centeredPaddleLeft;
     double ballColumn_ = paddleLeft_ + (paddleWidth - 1) / 2.0;
     double ballRow_ = paddleRow - 1.0;
     double horizontalSpeed_ = 0.0;
     double verticalSpeed_ = 0.0;
     GamePhase phase_ = GamePhase::AwaitingServe;
-    std::uint32_t remainingBricks_ = (std::uint32_t{1} << brickCount) - 1;
+    std::uint32_t remainingBricks_;
+    int levelIndex_ = 0;
     int score_ = 0;
     int lives_ = 3;
 };

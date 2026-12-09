@@ -108,6 +108,10 @@ Key Terminal::readKey(int timeoutMs) const
     case 'r':
     case 'R':
         return Key::Restart;
+    case 'p':
+    case 'P':
+    case '\x1b':
+        return Key::Pause;
     case KEY_ENTER:
     case '\n':
     case '\r':
@@ -143,15 +147,22 @@ void Terminal::drawMenu(bool quitSelected) const
     refresh();
 }
 
-void Terminal::drawGame(const GameView& game) const
+void Terminal::drawGame(const GameView& game, bool paused) const
 {
     erase();
-    const std::string score = "Score: " + std::to_string(game.score);
-    if (game.phase == GamePhase::Won || game.phase == GamePhase::Lost) {
-        const int top = std::max(0, (LINES - 3) / 2);
-        drawLine(top, game.phase == GamePhase::Won ? "Board cleared" : "Game over");
-        drawLine(top + 1, score);
+    std::string hud = "Level: " + std::to_string(game.level) + "/" +
+                      std::to_string(Game::levelCount) + "   Score: " +
+                      std::to_string(game.score) + "   Lives: " + std::to_string(game.lives);
+    if (paused || game.phase == GamePhase::Won || game.phase == GamePhase::Lost) {
+        const int top = std::max(0, (LINES - 4) / 2);
+        const char* title = paused ? "Paused" :
+                            game.phase == GamePhase::Won ? "All levels cleared" : "Game over";
+        drawLine(top, title);
+        drawLine(top + 1, paused ? "P/Esc: resume" : hud);
         drawLine(top + 2, "R: restart | Enter: menu | Q: quit");
+        if (paused) {
+            drawLine(top + 3, hud);
+        }
         refresh();
         return;
     }
@@ -168,7 +179,6 @@ void Terminal::drawGame(const GameView& game) const
     const int bottom = top + Game::boardHeight - 1;
     const int right = left + Game::boardWidth - 1;
 
-    std::string hud = score + "   Lives: " + std::to_string(game.lives);
     if (game.phase == GamePhase::AwaitingServe) {
         hud += "   Space to serve";
     }
@@ -198,6 +208,6 @@ void Terminal::drawGame(const GameView& game) const
         attroff(COLOR_PAIR(accentPair));
     }
     mvaddch(top + game.ballRow, left + game.ballColumn, 'o');
-    drawLine(bottom + 1, "Left/Right or A/D | Enter: menu | Q: quit");
+    drawLine(bottom + 1, "Left/Right or A/D | P/Esc: pause | Enter: menu | Q: quit");
     refresh();
 }
