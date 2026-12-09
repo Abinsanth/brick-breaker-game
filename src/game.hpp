@@ -1,11 +1,19 @@
 #pragma once
 
+#include <cstdint>
+
+enum class GamePhase { AwaitingServe, InFlight, Won, Lost };
+
 struct GameView {
     int paddleLeft;
     int ballColumn;
     int ballRow;
-    bool inFlight;
+    GamePhase phase;
+    std::uint32_t remainingBricks;
+    int score;
+    int lives;
 
+    bool hasBrick(int index) const;
     bool operator!=(const GameView& other) const;
 };
 
@@ -16,12 +24,19 @@ public:
     static constexpr int paddleWidth = 9;
     static constexpr int paddleRow = boardHeight - 2;
     static constexpr int tickRate = 60;
+    static constexpr int brickColumns = 8;
+    static constexpr int brickCount = 3 * brickColumns;
+    static constexpr int brickWidth = 5;
+
+    static constexpr int brickColumn(int index) { return 3 + (index % brickColumns) * 7; }
+    static constexpr int brickRow(int index) { return 3 + (index / brickColumns) * 2; }
 
     void movePaddle(int columns);
     void serve();
     void tick();
 
     bool inFlight() const;
+    bool finished() const;
     GameView view() const;
 
 private:
@@ -32,5 +47,8 @@ private:
     double ballRow_ = paddleRow - 1.0;
     double horizontalSpeed_ = 0.0;
     double verticalSpeed_ = 0.0;
-    bool inFlight_ = false;
+    GamePhase phase_ = GamePhase::AwaitingServe;
+    std::uint32_t remainingBricks_ = (std::uint32_t{1} << brickCount) - 1;
+    int score_ = 0;
+    int lives_ = 3;
 };

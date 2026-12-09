@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <string>
 #include <string_view>
 
 #include <ncurses.h>
@@ -104,6 +105,9 @@ Key Terminal::readKey(int timeoutMs) const
         return Key::Right;
     case ' ':
         return Key::Serve;
+    case 'r':
+    case 'R':
+        return Key::Restart;
     case KEY_ENTER:
     case '\n':
     case '\r':
@@ -142,6 +146,16 @@ void Terminal::drawMenu(bool quitSelected) const
 void Terminal::drawGame(const GameView& game) const
 {
     erase();
+    const std::string score = "Score: " + std::to_string(game.score);
+    if (game.phase == GamePhase::Won || game.phase == GamePhase::Lost) {
+        const int top = std::max(0, (LINES - 3) / 2);
+        drawLine(top, game.phase == GamePhase::Won ? "Board cleared" : "Game over");
+        drawLine(top + 1, score);
+        drawLine(top + 2, "R: restart | Enter: menu | Q: quit");
+        refresh();
+        return;
+    }
+
     if (!gameFits()) {
         drawLine(0, "Resize to 64 x 24");
         drawLine(1, "Enter: menu | Q: quit");
@@ -154,7 +168,11 @@ void Terminal::drawGame(const GameView& game) const
     const int bottom = top + Game::boardHeight - 1;
     const int right = left + Game::boardWidth - 1;
 
-    drawLine(top - 1, game.inFlight ? "Brick Breaker" : "Space to serve");
+    std::string hud = score + "   Lives: " + std::to_string(game.lives);
+    if (game.phase == GamePhase::AwaitingServe) {
+        hud += "   Space to serve";
+    }
+    drawLine(top - 1, hud);
 
     if (color_) {
         attron(COLOR_PAIR(accentPair));
@@ -167,6 +185,13 @@ void Terminal::drawGame(const GameView& game) const
     mvaddch(top, right, '+');
     mvaddch(bottom, left, '+');
     mvaddch(bottom, right, '+');
+
+    for (int index = 0; index < Game::brickCount; ++index) {
+        if (game.hasBrick(index)) {
+            mvhline(top + Game::brickRow(index), left + Game::brickColumn(index), '#',
+                    Game::brickWidth);
+        }
+    }
 
     mvhline(top + Game::paddleRow, left + game.paddleLeft, '=', Game::paddleWidth);
     if (color_) {

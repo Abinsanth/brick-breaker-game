@@ -16,6 +16,9 @@ make -j1
 Use the arrow keys or J/K to choose a menu item, and Enter to select it.
 New Game opens a playfield that needs a terminal at least 64 columns wide
 and 24 rows tall. Use Left/Right or A/D to move the paddle and Space to
-serve. A missed ball returns to the paddle for another serve. Press Enter
-to return to the menu, or Q or Ctrl-C to exit. Play pauses while the
-terminal is too small and resumes after you resize it.
+serve. Each brick is worth 10 points. You start with three lives and lose
+one per miss. Clear all the bricks to win. On the win or game-over screen,
+press R to restart with a fresh board.
+
+Press Enter to return to the menu, or Q or Ctrl-C to exit. Play pauses while
+the terminal is too small and resumes after you resize it.

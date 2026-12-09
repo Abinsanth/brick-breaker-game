@@ -11,6 +11,7 @@ enum class Key {
     Left,
     Right,
     Serve,
+    Restart,
     Quit,
     Resize,
 };

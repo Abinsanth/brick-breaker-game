@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace {
 
@@ -16,6 +17,68 @@ constexpr double rightWall = Game::boardWidth - 2.0;
 constexpr double topWall = 1.0;
 constexpr double paddleFace = Game::paddleRow - 0.5;
 constexpr double bottom = Game::boardHeight - 1.0;
+constexpr int pointsPerBrick = 10;
+
+constexpr std::uint32_t brickBit(int index)
+{
+    return std::uint32_t{1} << index;
+}
+
+struct AxisTimes {
+    double enter;
+    double leave;
+};
+
+// Times are fractions of a substep, with an unbounded interval for an axis
+// that stays inside the brick.
+AxisTimes sweepAxis(double position, double delta, double low, double high)
+{
+    if (delta == 0.0) {
+        constexpr double infinity = std::numeric_limits<double>::infinity();
+        return position >= low && position <= high ? AxisTimes{-infinity, infinity}
+                                                   : AxisTimes{infinity, -infinity};
+    }
+
+    const double first = (low - position) / delta;
+    const double second = (high - position) / delta;
+    return {std::min(first, second), std::max(first, second)};
+}
+
+struct BrickHit {
+    int index = -1;
+    double time = 1.0;
+    bool flipColumn = false;
+    bool flipRow = false;
+};
+
+BrickHit findBrickHit(std::uint32_t bricks, double column, double row, double dx, double dy)
+{
+    BrickHit hit;
+    if (std::max(row, row + dy) < Game::brickRow(0) - 0.5 ||
+        std::min(row, row + dy) > Game::brickRow(Game::brickCount - 1) + 0.5) {
+        return hit;
+    }
+
+    constexpr double cornerTolerance = 1e-9;
+    for (int index = 0; index < Game::brickCount; ++index) {
+        if ((bricks & brickBit(index)) == 0) {
+            continue;
+        }
+        const double left = Game::brickColumn(index) - 0.5;
+        const double top = Game::brickRow(index) - 0.5;
+        const auto across = sweepAxis(column, dx, left, left + Game::brickWidth);
+        const auto down = sweepAxis(row, dy, top, top + 1.0);
+        const double enter = std::max(across.enter, down.enter);
+        const double leave = std::min(across.leave, down.leave);
+        if (enter < 0.0 || enter > 1.0 || enter >= leave ||
+            (hit.index >= 0 && enter >= hit.time)) {
+            continue;
+        }
+        hit = {index, enter, enter - across.enter <= cornerTolerance,
+                             enter - down.enter <= cornerTolerance};
+    }
+    return hit;
+}
 
 double reflectSide(double column)
 {
@@ -30,10 +93,16 @@ double reflectSide(double column)
 
 } // namespace
 
+bool GameView::hasBrick(int index) const
+{
+    return (remainingBricks & brickBit(index)) != 0;
+}
+
 bool GameView::operator!=(const GameView& other) const
 {
     return paddleLeft != other.paddleLeft || ballColumn != other.ballColumn ||
-           ballRow != other.ballRow || inFlight != other.inFlight;
+           ballRow != other.ballRow || phase != other.phase ||
+           remainingBricks != other.remainingBricks || score != other.score || lives != other.lives;
 }
 
 double Game::paddleCenter() const
@@ -43,26 +112,52 @@ double Game::paddleCenter() const
 
 void Game::movePaddle(int columns)
 {
+    if (finished()) {
+        return;
+    }
     paddleLeft_ = std::clamp(paddleLeft_ + columns, 1, boardWidth - paddleWidth - 1);
-    if (!inFlight_) {
+    if (phase_ == GamePhase::AwaitingServe) {
         ballColumn_ = paddleCenter();
     }
 }
 
 void Game::serve()
 {
-    if (!inFlight_) {
+    if (phase_ == GamePhase::AwaitingServe) {
         horizontalSpeed_ = ballSpeed * std::sin(serveAngle);
         verticalSpeed_ = -ballSpeed * std::cos(serveAngle);
-        inFlight_ = true;
+        phase_ = GamePhase::InFlight;
     }
 }
 
 void Game::tick()
 {
-    for (int step = 0; inFlight_ && step < substeps; ++step) {
-        const double nextColumn = ballColumn_ + horizontalSpeed_ * substepSeconds;
-        const double nextRow = ballRow_ + verticalSpeed_ * substepSeconds;
+    for (int step = 0; inFlight() && step < substeps; ++step) {
+        const double dx = horizontalSpeed_ * substepSeconds;
+        const double dy = verticalSpeed_ * substepSeconds;
+        const BrickHit hit = findBrickHit(remainingBricks_, ballColumn_, ballRow_, dx, dy);
+        if (hit.index >= 0) {
+            remainingBricks_ &= ~brickBit(hit.index);
+            score_ += pointsPerBrick;
+            if (remainingBricks_ == 0) {
+                phase_ = GamePhase::Won;
+            }
+
+            // Use the rest of the substep to move away from the struck faces.
+            // Brick spacing keeps the rest of this short step away from other surfaces.
+            ballColumn_ += dx * (hit.flipColumn ? 2 * hit.time - 1 : 1);
+            ballRow_ += dy * (hit.flipRow ? 2 * hit.time - 1 : 1);
+            if (hit.flipColumn) {
+                horizontalSpeed_ = -horizontalSpeed_;
+            }
+            if (hit.flipRow) {
+                verticalSpeed_ = -verticalSpeed_;
+            }
+            continue;
+        }
+
+        const double nextColumn = ballColumn_ + dx;
+        const double nextRow = ballRow_ + dy;
         if (verticalSpeed_ > 0 && ballRow_ <= paddleFace && nextRow >= paddleFace) {
             const double untilContact = (paddleFace - ballRow_) / verticalSpeed_;
             const double contact = reflectSide(ballColumn_ + horizontalSpeed_ * untilContact);
@@ -96,18 +191,25 @@ void Game::tick()
         } else if (ballRow_ >= bottom) {
             ballColumn_ = paddleCenter();
             ballRow_ = paddleRow - 1.0;
-            inFlight_ = false;
+            --lives_;
+            phase_ = lives_ > 0 ? GamePhase::AwaitingServe : GamePhase::Lost;
         }
     }
 }
 
 bool Game::inFlight() const
 {
-    return inFlight_;
+    return phase_ == GamePhase::InFlight;
+}
+
+bool Game::finished() const
+{
+    return phase_ == GamePhase::Won || phase_ == GamePhase::Lost;
 }
 
 GameView Game::view() const
 {
     return {paddleLeft_, static_cast<int>(std::lround(ballColumn_)),
-            std::min(boardHeight - 2, static_cast<int>(std::lround(ballRow_))), inFlight_};
+            std::min(boardHeight - 2, static_cast<int>(std::lround(ballRow_))),
+            phase_, remainingBricks_, score_, lives_};
 }

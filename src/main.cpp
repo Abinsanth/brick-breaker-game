@@ -44,6 +44,9 @@ PlayResult play(const Terminal& terminal)
                 resized = key == Key::Resize;
                 break;
             }
+            if (key == Key::Restart && game.finished()) {
+                game = Game{};
+            }
             if (!terminal.gameFits()) {
                 continue;
             }
