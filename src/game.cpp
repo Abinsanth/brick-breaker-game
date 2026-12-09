@@ -13,15 +13,19 @@ struct Level {
 };
 
 constexpr std::array<Level, Game::levelCount> levels{{
-    {0b11111111'11111111'11111111u, 20.0},
-    {0b01111110'00111100'00011000u, 25.0},
-    {0b11111111'10111101'11011011u, 30.0},
+    {0b11111111'11111111'11111111u, 12.0},
+    {0b01111110'00111100'00011000u, 15.0},
+    {0b11111111'10111101'11011011u, 18.0},
 }};
-constexpr double serveAngle = 0.5;
+constexpr double serveAngle = 0.4;
 constexpr double maxBounceAngle = 1.0;
 constexpr double stepSeconds = 1.0 / Game::tickRate;
-constexpr int substeps = 2; // The fastest level moves at most a quarter cell per substep.
+constexpr int substeps = 2;
 constexpr double substepSeconds = stepSeconds / substeps;
+constexpr double paddleSpeed = 60.0;
+constexpr double paddleStep = paddleSpeed * substepSeconds;
+constexpr double paddleTapDistance = 6.0;
+constexpr double maxPaddleLead = 10.0;
 constexpr double leftWall = 1.0;
 constexpr double rightWall = Game::boardWidth - 2.0;
 constexpr double topWall = 1.0;
@@ -134,15 +138,18 @@ void Game::resetServe()
     phase_ = GamePhase::AwaitingServe;
 }
 
-void Game::movePaddle(int columns)
+void Game::steerPaddle(PaddleDirection direction)
 {
     if (finished()) {
         return;
     }
-    paddleLeft_ = std::clamp(paddleLeft_ + columns, 1, boardWidth - paddleWidth - 1);
-    if (phase_ == GamePhase::AwaitingServe) {
-        ballColumn_ = paddleCenter();
-    }
+
+    const double sign = static_cast<int>(direction);
+    // Keep a short glide between repeat events and cancel it when direction reverses.
+    const double queuedDistance = std::max(0.0, (paddleTarget_ - paddleLeft_) * sign);
+    const double travel = std::min(maxPaddleLead, paddleTapDistance + queuedDistance);
+    paddleTarget_ = std::clamp(paddleLeft_ + sign * travel, 1.0,
+                               static_cast<double>(boardWidth - paddleWidth - 1));
 }
 
 void Game::serve()
@@ -157,7 +164,14 @@ void Game::serve()
 
 void Game::tick()
 {
-    for (int step = 0; inFlight() && step < substeps; ++step) {
+    for (int step = 0; needsTick() && step < substeps; ++step) {
+        const double previousPaddleLeft = paddleLeft_;
+        paddleLeft_ = std::clamp(paddleTarget_, paddleLeft_ - paddleStep, paddleLeft_ + paddleStep);
+        if (!inFlight()) {
+            ballColumn_ = paddleCenter();
+            continue;
+        }
+
         const double dx = horizontalSpeed_ * substepSeconds;
         const double dy = verticalSpeed_ * substepSeconds;
         const BrickHit hit = findBrickHit(remainingBricks_, ballColumn_, ballRow_, dx, dy);
@@ -170,6 +184,7 @@ void Game::tick()
                 } else {
                     remainingBricks_ = levels[++levelIndex_].bricks;
                     paddleLeft_ = centeredPaddleLeft;
+                    paddleTarget_ = centeredPaddleLeft;
                     resetServe();
                 }
                 return;
@@ -193,7 +208,11 @@ void Game::tick()
         if (verticalSpeed_ > 0 && ballRow_ <= paddleFace && nextRow >= paddleFace) {
             const double untilContact = (paddleFace - ballRow_) / verticalSpeed_;
             const double contact = reflectSide(ballColumn_ + horizontalSpeed_ * untilContact);
-            const double offset = (contact - paddleCenter()) / (paddleWidth / 2.0);
+            const double travel = paddleSpeed * untilContact;
+            const double leftAtContact = std::clamp(paddleTarget_, previousPaddleLeft - travel,
+                                                    previousPaddleLeft + travel);
+            const double centerAtContact = leftAtContact + (paddleWidth - 1) / 2.0;
+            const double offset = (contact - centerAtContact) / (paddleWidth / 2.0);
             if (std::abs(offset) <= 1.0) {
                 const double angle = offset * maxBounceAngle;
                 const double ballSpeed = levels[levelIndex_].ballSpeed;
@@ -232,6 +251,11 @@ void Game::tick()
     }
 }
 
+bool Game::needsTick() const
+{
+    return inFlight() || (phase_ == GamePhase::AwaitingServe && paddleLeft_ != paddleTarget_);
+}
+
 bool Game::inFlight() const
 {
     return phase_ == GamePhase::InFlight;
@@ -244,7 +268,7 @@ bool Game::finished() const
 
 GameView Game::view() const
 {
-    return {paddleLeft_, static_cast<int>(std::lround(ballColumn_)),
+    return {static_cast<int>(std::lround(paddleLeft_)), static_cast<int>(std::lround(ballColumn_)),
             std::min(boardHeight - 2, static_cast<int>(std::lround(ballRow_))),
             phase_, remainingBricks_, score_, lives_, levelIndex_ + 1};
 }

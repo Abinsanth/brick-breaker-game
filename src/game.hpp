@@ -3,6 +3,7 @@
 #include <cstdint>
 
 enum class GamePhase { AwaitingServe, InFlight, Won, Lost };
+enum class PaddleDirection { Left = -1, Right = 1 };
 
 struct GameView {
     int paddleLeft;
@@ -35,10 +36,11 @@ public:
 
     Game();
 
-    void movePaddle(int columns);
+    void steerPaddle(PaddleDirection direction);
     void serve();
     void tick();
 
+    bool needsTick() const;
     bool inFlight() const;
     bool finished() const;
     GameView view() const;
@@ -49,7 +51,8 @@ private:
     double paddleCenter() const;
     void resetServe();
 
-    int paddleLeft_ = centeredPaddleLeft;
+    double paddleLeft_ = centeredPaddleLeft;
+    double paddleTarget_ = centeredPaddleLeft;
     double ballColumn_ = paddleLeft_ + (paddleWidth - 1) / 2.0;
     double ballRow_ = paddleRow - 1.0;
     double horizontalSpeed_ = 0.0;

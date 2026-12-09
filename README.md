@@ -54,8 +54,8 @@ make -j1
 
 Use the arrow keys or J/K to choose a menu item, and Enter to select it.
 New Game opens a playfield that needs a terminal at least 64 columns wide
-and 24 rows tall. Use Left/Right or A/D to move the paddle and Space to
-serve. Each brick is worth 10 points. You start with three lives and lose
+and 24 rows tall. Tap Left/Right or A/D to glide the paddle a short distance,
+or hold a direction to keep moving. Press Space to serve. Each brick is worth 10 points. You start with three lives and lose
 one per miss. Clear all three levels to win. The ball moves faster in each
 level, and your score and remaining lives carry over.
 
