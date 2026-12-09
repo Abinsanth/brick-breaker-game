@@ -1,0 +1,11 @@
+# Build output and compiler intermediates
+/build/
+/brick-breaker
+*.o
+*.d
+*.dSYM/
+
+# macOS and editor-local files
+.DS_Store
+*.swp
+*~
