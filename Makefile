@@ -3,7 +3,7 @@
 CXXFLAGS ?= -O2 -Wall -Wextra -Wpedantic
 LDLIBS ?= -lncurses
 
-objects := build/main.o build/terminal.o
+objects := build/main.o build/terminal.o build/game.o
 
 .PHONY: all clean
 all: build/brick-breaker

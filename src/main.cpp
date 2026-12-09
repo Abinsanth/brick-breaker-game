@@ -1,7 +1,10 @@
+#include "game.hpp"
 #include "terminal.hpp"
 
+#include <chrono>
 #include <csignal>
 #include <cstdio>
+#include <thread>
 
 namespace {
 
@@ -12,6 +15,78 @@ void handleInterrupt(int)
     interrupted = 1;
 }
 
+enum class PlayResult { Menu, Quit };
+
+PlayResult play(const Terminal& terminal)
+{
+    using Clock = std::chrono::steady_clock;
+    constexpr auto tickInterval = std::chrono::nanoseconds{1'000'000'000 / Game::tickRate};
+
+    Game game;
+    auto nextTick = Clock::now() + tickInterval;
+    terminal.drawGame(game.view());
+
+    while (!interrupted) {
+        const GameView previous = game.view();
+        const bool wasActive = game.inFlight() && terminal.gameFits();
+        bool resized = false;
+
+        for (int read = 0; read < 16; ++read) {
+            const int timeout = read == 0 && !wasActive ? 100 : 0;
+            const Key key = terminal.readKey(timeout);
+            if (interrupted || key == Key::Quit) {
+                return PlayResult::Quit;
+            }
+            if (key == Key::Select) {
+                return PlayResult::Menu;
+            }
+            if (key == Key::None || key == Key::Resize) {
+                resized = key == Key::Resize;
+                break;
+            }
+            if (!terminal.gameFits()) {
+                continue;
+            }
+            switch (key) {
+            case Key::Left:
+                game.movePaddle(-2);
+                break;
+            case Key::Right:
+                game.movePaddle(2);
+                break;
+            case Key::Serve:
+                game.serve();
+                break;
+            default:
+                break;
+            }
+        }
+
+        if (game.inFlight() && terminal.gameFits()) {
+            const auto now = Clock::now();
+            if (!wasActive || resized) {
+                nextTick = now + tickInterval;
+            }
+            for (int tick = 0; tick < 4 && game.inFlight() && nextTick <= now; ++tick) {
+                game.tick();
+                nextTick += tickInterval;
+            }
+            if (nextTick <= now) {
+                nextTick = now + tickInterval;
+            }
+        }
+
+        if (resized || game.view() != previous) {
+            terminal.drawGame(game.view());
+        }
+        if (game.inFlight() && terminal.gameFits()) {
+            std::this_thread::sleep_until(nextTick);
+        }
+    }
+
+    return PlayResult::Quit;
+}
+
 int run()
 {
     Terminal terminal;
@@ -19,44 +94,31 @@ int run()
         return 1;
     }
 
-    bool inGame = false;
     bool quitSelected = false;
     terminal.drawMenu(quitSelected);
 
     while (!interrupted) {
-        const Key key = terminal.readKey();
+        const Key key = terminal.readKey(100);
         if (interrupted || key == Key::Quit) {
             break;
         }
-
-        bool redraw = true;
         switch (key) {
         case Key::Up:
         case Key::Down:
-            redraw = !inGame;
-            if (redraw) {
-                quitSelected = !quitSelected;
-            }
+            quitSelected = !quitSelected;
+            terminal.drawMenu(quitSelected);
             break;
         case Key::Select:
-            if (!inGame && quitSelected) {
+            if (quitSelected || play(terminal) == PlayResult::Quit) {
                 return 0;
             }
-            inGame = !inGame;
+            terminal.drawMenu(quitSelected);
             break;
         case Key::Resize:
+            terminal.drawMenu(quitSelected);
             break;
         default:
-            redraw = false;
             break;
-        }
-
-        if (redraw) {
-            if (inGame) {
-                terminal.drawGameScreen();
-            } else {
-                terminal.drawMenu(quitSelected);
-            }
         }
     }
 

@@ -1,12 +1,16 @@
 #pragma once
 
 struct screen;
+struct GameView;
 
 enum class Key {
     None,
     Up,
     Down,
     Select,
+    Left,
+    Right,
+    Serve,
     Quit,
     Resize,
 };
@@ -20,9 +24,10 @@ public:
     Terminal& operator=(const Terminal&) = delete;
 
     bool ready() const;
-    Key readKey() const;
+    bool gameFits() const;
+    Key readKey(int timeoutMs) const;
     void drawMenu(bool quitSelected) const;
-    void drawGameScreen() const;
+    void drawGame(const GameView& game) const;
 
 private:
     screen* screen_ = nullptr;

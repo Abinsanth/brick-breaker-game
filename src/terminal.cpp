@@ -1,5 +1,7 @@
 #include "terminal.hpp"
 
+#include "game.hpp"
+
 #include <algorithm>
 #include <cstdio>
 #include <string_view>
@@ -57,8 +59,9 @@ Terminal::Terminal()
         return;
     }
 
+    // Bound the wait for an incomplete escape sequence during active play.
+    set_escdelay(25);
     curs_set(0);
-    wtimeout(stdscr, 100);
     color_ = has_colors() && start_color() == OK &&
              init_pair(accentPair, COLOR_CYAN, COLOR_BLACK) == OK;
 }
@@ -76,8 +79,14 @@ bool Terminal::ready() const
     return ready_;
 }
 
-Key Terminal::readKey() const
+bool Terminal::gameFits() const
 {
+    return LINES >= Game::boardHeight + 4 && COLS >= Game::boardWidth + 4;
+}
+
+Key Terminal::readKey(int timeoutMs) const
+{
+    wtimeout(stdscr, timeoutMs);
     switch (getch()) {
     case KEY_UP:
     case 'k':
@@ -85,6 +94,16 @@ Key Terminal::readKey() const
     case KEY_DOWN:
     case 'j':
         return Key::Down;
+    case KEY_LEFT:
+    case 'a':
+    case 'A':
+        return Key::Left;
+    case KEY_RIGHT:
+    case 'd':
+    case 'D':
+        return Key::Right;
+    case ' ':
+        return Key::Serve;
     case KEY_ENTER:
     case '\n':
     case '\r':
@@ -120,16 +139,40 @@ void Terminal::drawMenu(bool quitSelected) const
     refresh();
 }
 
-void Terminal::drawGameScreen() const
+void Terminal::drawGame(const GameView& game) const
 {
     erase();
-    if (LINES < 4 || COLS < 20) {
-        drawLine(0, "Resize or press Q");
-    } else {
-        const int top = (LINES - 4) / 2;
-        drawLine(top, "New Game");
-        drawLine(top + 2, "Enter to return to menu");
-        drawLine(top + 3, "Q to quit");
+    if (!gameFits()) {
+        drawLine(0, "Resize to 64 x 24");
+        drawLine(1, "Enter: menu | Q: quit");
+        refresh();
+        return;
     }
+
+    const int top = (LINES - Game::boardHeight - 2) / 2 + 1;
+    const int left = (COLS - Game::boardWidth) / 2;
+    const int bottom = top + Game::boardHeight - 1;
+    const int right = left + Game::boardWidth - 1;
+
+    drawLine(top - 1, game.inFlight ? "Brick Breaker" : "Space to serve");
+
+    if (color_) {
+        attron(COLOR_PAIR(accentPair));
+    }
+    mvhline(top, left + 1, '-', Game::boardWidth - 2);
+    mvhline(bottom, left + 1, '-', Game::boardWidth - 2);
+    mvvline(top + 1, left, '|', Game::boardHeight - 2);
+    mvvline(top + 1, right, '|', Game::boardHeight - 2);
+    mvaddch(top, left, '+');
+    mvaddch(top, right, '+');
+    mvaddch(bottom, left, '+');
+    mvaddch(bottom, right, '+');
+
+    mvhline(top + Game::paddleRow, left + game.paddleLeft, '=', Game::paddleWidth);
+    if (color_) {
+        attroff(COLOR_PAIR(accentPair));
+    }
+    mvaddch(top + game.ballRow, left + game.ballColumn, 'o');
+    drawLine(bottom + 1, "Left/Right or A/D | Enter: menu | Q: quit");
     refresh();
 }
