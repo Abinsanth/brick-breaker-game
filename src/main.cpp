@@ -1,3 +1,4 @@
+#include "cli.hpp"
 #include "game.hpp"
 #include "terminal.hpp"
 
@@ -139,8 +140,12 @@ int run()
 
 } // namespace
 
-int main()
+int main(int argc, char* argv[])
 {
+    if (argc > 1) {
+        return runCommand(argc, argv);
+    }
+
     // Leave terminal restoration to the session destructor.
     struct sigaction action {};
     action.sa_handler = handleInterrupt;

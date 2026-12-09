@@ -28,6 +28,19 @@ libraries. For other Linux distributions, use a compatible binary or build
 from source. The same release page offers direct binary downloads and
 checksums.
 
+## Command-line options
+
+| Command | Behavior |
+| --- | --- |
+| `brick-breaker --help` | Show commands and game controls. |
+| `brick-breaker --version` | Print the installed release version. |
+| `brick-breaker --update` | Check for a newer stable release and ask for confirmation. Type `y` to install it. |
+| `brick-breaker --uninstall` | Remove this installation and the PATH entries created by its installer. |
+
+Install a release with the curl command before using `--update` or
+`--uninstall`. After uninstalling, open a new terminal to reload PATH.
+Source builds report `dev` unless built with `make VERSION=vMAJOR.MINOR.PATCH`.
+
 ## Build and run from source
 
 On macOS, use the Xcode Command Line Tools and system ncurses. On Linux,
