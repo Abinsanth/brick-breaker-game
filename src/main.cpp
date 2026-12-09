@@ -31,7 +31,7 @@ PlayResult play(const Terminal& terminal)
     while (!interrupted) {
         const GameView previous = game.view();
         const bool wasPaused = paused;
-        const bool wasActive = game.inFlight() && !paused && terminal.gameFits();
+        const bool wasActive = game.needsTick() && !paused && terminal.gameFits();
         bool resized = false;
 
         for (int read = 0; read < 16; ++read) {
@@ -61,10 +61,10 @@ PlayResult play(const Terminal& terminal)
             }
             switch (key) {
             case Key::Left:
-                game.movePaddle(-2);
+                game.steerPaddle(PaddleDirection::Left);
                 break;
             case Key::Right:
-                game.movePaddle(2);
+                game.steerPaddle(PaddleDirection::Right);
                 break;
             case Key::Serve:
                 game.serve();
@@ -74,13 +74,13 @@ PlayResult play(const Terminal& terminal)
             }
         }
 
-        const bool active = game.inFlight() && !paused && terminal.gameFits();
+        const bool active = game.needsTick() && !paused && terminal.gameFits();
         if (active) {
             const auto now = Clock::now();
             if (!wasActive || resized) {
                 nextTick = now + tickInterval;
             }
-            for (int tick = 0; tick < 4 && game.inFlight() && nextTick <= now; ++tick) {
+            for (int tick = 0; tick < 4 && game.needsTick() && nextTick <= now; ++tick) {
                 game.tick();
                 nextTick += tickInterval;
             }
@@ -92,7 +92,7 @@ PlayResult play(const Terminal& terminal)
         if (resized || paused != wasPaused || game.view() != previous) {
             terminal.drawGame(game.view(), paused);
         }
-        if (active && game.inFlight()) {
+        if (active && game.needsTick()) {
             std::this_thread::sleep_until(nextTick);
         }
     }
